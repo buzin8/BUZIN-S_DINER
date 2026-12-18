@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BUZIN'S DINER · Sales Analytics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>body{background:#000;color:#e5e5e5;font-family:system-ui,sans-serif}.card{background:#121212;border:1px solid #262626;border-radius:1rem;padding:1.25rem}.gold{color:#f2ca50}input,select{background:#181818;border:1px solid #2a2a2a;border-radius:.5rem;padding:.5rem .75rem;width:100%;color:#fff}th{color:#888;font-weight:500;text-align:left;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}td,th{padding:.5rem .5rem;border-bottom:1px solid #1f1f1f}</style>
+</head>
+<body class="min-h-screen">
+  <header class="border-b border-[#262626] px-6 py-4 flex flex-wrap gap-3 items-center justify-between">
+    <div><h1 class="text-xl font-semibold gold tracking-wide uppercase">BUZIN'S DINER · Sales Analytics</h1>
+      <p class="text-xs text-neutral-500">Dummy data for 2026 + real customers you add below (saved in this browser)</p></div>
+    <div class="flex gap-3 text-sm">
+      <a href="index.html" class="px-3 py-1.5 border border-[#262626] rounded hover:text-[#f2ca50]">← Website</a>
+      <button id="resetBtn" class="px-3 py-1.5 border border-[#262626] rounded hover:text-red-400">Clear real customers</button>
+    </div>
+  </header>
+
+  <main class="p-6 max-w-7xl mx-auto space-y-6">
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="kpis"></section>
+
+    <section class="grid lg:grid-cols-3 gap-6">
+      <div class="card lg:col-span-2"><h2 class="mb-3 font-medium">Sales per month (₹)</h2><canvas id="monthChart" height="110"></canvas></div>
+      <div class="card"><h2 class="mb-3 font-medium">Sales by dish</h2><canvas id="dishChart"></canvas></div>
+    </section>
+
+    <section class="grid lg:grid-cols-3 gap-6">
+      <form id="custForm" class="card space-y-3">
+        <h2 class="font-medium">Add a real customer visit</h2>
+        <div><label class="text-xs text-neutral-500">Customer name</label><input id="name" required placeholder="e.g. Rahul Sharma"/></div>
+        <div><label class="text-xs text-neutral-500">Phone (optional)</label><input id="phone" placeholder="98XXXXXXXX"/></div>
+        <div><label class="text-xs text-neutral-500">Date</label><input id="date" type="date" required/></div>
+        <div><label class="text-xs text-neutral-500">Dish ordered</label><select id="dish"></select></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-neutral-500">Quantity</label><input id="qty" type="number" min="1" value="1" required/></div>
+          <div><label class="text-xs text-neutral-500">Total (₹)</label><input id="total" type="number" readonly/></div>
+        </div>
+        <button class="w-full bg-[#f2ca50] text-black font-semibold rounded py-2 hover:opacity-90">Add customer</button>
+      </form>
+
+      <div class="card lg:col-span-2 overflow-x-auto">
+        <h2 class="mb-3 font-medium">Recent real customers</h2>
+        <table class="w-full text-sm"><thead><tr><th>Date</th><th>Name</th><th>Dish</th><th>Qty</th><th>Total</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+        <p id="empty" class="text-neutral-500 text-sm py-4">No real customers yet. Add the first one!</p>
+      </div>
+    </section>
+  </main>
+
+<script>
+const MENU = {
+  "Seafood Moilee & Baked Black Cod": 2800,
+  "Dhuwandaar Lamb Chops": 3200,
+  "Deconstructed Vada Pav / Bun Kebab": 900,
+  "Ghewar Chaat": 750,
+  "Malabar Lamb Biryani": 2400,
+  "Smoked Kulfi & Almond Tuile": 650
+};
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const YEAR = 2026, KEY = "buzins_customers_v1";
+const inr = n => "₹" + Math.round(n).toLocaleString("en-IN");
+
+// Deterministic dummy data: orders per dish per month
+function seeded(i){ const x = Math.sin(i*9301+49297)*233280; return x - Math.floor(x); }
+const dummy = []; // {month, dish, qty}
+MONTHS.forEach((m, mi) => {
+  const season = 1 + 0.25*Math.sin((mi-8)/12*2*Math.PI) + (mi>=9?0.2:0); // festive peak Oct-Dec
+  Object.keys(MENU).forEach((d, di) => {
+    dummy.push({month: mi, dish: d, qty: Math.round((60 + seeded(mi*10+di)*70) * season)});
+  });
+});
+
+const load = () => JSON.parse(localStorage.getItem(KEY) || "[]");
+const save = a => localStorage.setItem(KEY, JSON.stringify(a));
+
+let monthChart, dishChart;
+function render(){
+  const real = load();
+  const dummyM = Array(12).fill(0), realM = Array(12).fill(0), dishT = {};
+  Object.keys(MENU).forEach(d => dishT[d] = 0);
+  dummy.forEach(o => { const t = o.qty*MENU[o.dish]; dummyM[o.month]+=t; dishT[o.dish]+=t; });
+  real.forEach(c => { const d = new Date(c.date); if (d.getFullYear()===YEAR){ realM[d.getMonth()]+=c.total; } dishT[c.dish]=(dishT[c.dish]||0)+c.total; });
+
+  const total = dummyM.reduce((a,b)=>a+b,0) + realM.reduce((a,b)=>a+b,0);
+  const best = MONTHS[dummyM.map((v,i)=>v+realM[i]).reduce((b,v,i,a)=>v>a[b]?i:b,0)];
+  const kp = [["Total sales", inr(total)],["Best month", best],["Real customers", real.length],["Avg real bill", real.length? inr(real.reduce((a,c)=>a+c.total,0)/real.length):"—"]];
+  document.getElementById("kpis").innerHTML = kp.map(([l,v])=>`<div class="card"><p class="text-xs text-neutral-500 uppercase tracking-wider">${l}</p><p class="text-2xl font-semibold gold mt-1">${v}</p></div>`).join("");
+
+  const mc = {labels: MONTHS, datasets:[
+    {label:"Dummy sales", data:dummyM, backgroundColor:"#f2ca5099"},
+    {label:"Real customers", data:realM, backgroundColor:"#4ade80"}]};
+  const opts = {scales:{x:{stacked:true,ticks:{color:"#999"}},y:{stacked:true,ticks:{color:"#999",callback:v=>inr(v)}}},plugins:{legend:{labels:{color:"#ccc"}}}};
+  monthChart ? (monthChart.data=mc, monthChart.update()) : monthChart = new Chart(document.getElementById("monthChart"),{type:"bar",data:mc,options:opts});
+  const dc = {labels:Object.keys(dishT), datasets:[{data:Object.values(dishT), backgroundColor:["#f2ca50","#e76f51","#2a9d8f","#4ea8de","#c77dff","#f4a261"]}]};
+  dishChart ? (dishChart.data=dc, dishChart.update()) : dishChart = new Chart(document.getElementById("dishChart"),{type:"doughnut",data:dc,options:{plugins:{legend:{position:"bottom",labels:{color:"#ccc",boxWidth:12}}}}});
+
+  document.getElementById("empty").style.display = real.length ? "none":"block";
+  document.getElementById("rows").innerHTML = real.slice().reverse().slice(0,15).map(c=>
+    `<tr><td>${c.date}</td><td>${esc(c.name)}${c.phone?`<br><span class="text-xs text-neutral-500">${esc(c.phone)}</span>`:""}</td><td>${esc(c.dish)}</td><td>${c.qty}</td><td>${inr(c.total)}</td><td><button data-id="${c.id}" class="del text-red-400 text-xs">remove</button></td></tr>`).join("");
+}
+const esc = s => String(s).replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+
+const dishSel = document.getElementById("dish");
+dishSel.innerHTML = Object.entries(MENU).map(([d,p])=>`<option value="${esc(d)}">${esc(d)} — ${inr(p)}</option>`).join("");
+const qty = document.getElementById("qty"), totalEl = document.getElementById("total");
+const upd = () => totalEl.value = MENU[dishSel.value]*(+qty.value||0);
+dishSel.onchange = qty.oninput = upd; upd();
+document.getElementById("date").valueAsDate = new Date();
+
+document.getElementById("custForm").onsubmit = e => {
+  e.preventDefault();
+  const a = load();
+  const $ = id => document.getElementById(id);
+  a.push({id:Date.now(), name:$("name").value.trim(), phone:$("phone").value.trim(), date:$("date").value, dish:dishSel.value, qty:+qty.value, total:+totalEl.value});
+  save(a); e.target.reset(); document.getElementById("date").valueAsDate = new Date(); upd(); render();
+};
+document.getElementById("rows").onclick = e => { if(e.target.classList.contains("del")){ save(load().filter(c=>c.id!=e.target.dataset.id)); render(); } };
+document.getElementById("resetBtn").onclick = () => { if(confirm("Delete all real customers?")){ save([]); render(); } };
+render();
+</script>
+</body>
+</html>
