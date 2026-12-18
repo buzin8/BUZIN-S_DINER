@@ -90,7 +90,7 @@ function render(){
   const mc = {labels: MONTHS, datasets:[
     {label:"Dummy sales", data:dummyM, backgroundColor:"#f2ca5099"},
     {label:"Real customers", data:realM, backgroundColor:"#4ade80"}]};
-  const opts = {scales:{x:{stacked:true,ticks:{color:"#999"}},y:{stacked:true,ticks:{color:"#999",callback:v=>inr(v)}}},plugins:{legend:{labels:{color:"#ccc"}}}};
+  const opts = {scales:{x:{stacked:true,ticks:{color:"#999"}},y:{stacked:true,ticks:{color:"#999",callback:v=>inr(v)}}},plugins:{legend:{onClick:null,labels:{color:"#ccc"}}}};
   monthChart ? (monthChart.data=mc, monthChart.update()) : monthChart = new Chart(document.getElementById("monthChart"),{type:"bar",data:mc,options:opts});
   const dc = {labels:Object.keys(dishT), datasets:[{data:Object.values(dishT), backgroundColor:["#f2ca50","#e76f51","#2a9d8f","#4ea8de","#c77dff","#f4a261"]}]};
   dishChart ? (dishChart.data=dc, dishChart.update()) : dishChart = new Chart(document.getElementById("dishChart"),{type:"doughnut",data:dc,options:{plugins:{legend:{position:"bottom",labels:{color:"#ccc",boxWidth:12}}}}});
