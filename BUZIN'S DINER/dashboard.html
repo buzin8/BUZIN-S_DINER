@@ -22,7 +22,8 @@
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="kpis"></section>
 
     <section class="grid lg:grid-cols-3 gap-6">
-      <div class="card lg:col-span-2"><h2 class="mb-3 font-medium">Sales per month (₹)</h2><canvas id="monthChart" height="110"></canvas></div>
+      <div class="card lg:col-span-2"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="font-medium">Sales per month (₹)</h2>
+        <div class="flex gap-2"><button class="modeBtn" data-mode="all">All</button><button class="modeBtn" data-mode="dummy">Dummy sales</button><button class="modeBtn" data-mode="real">Real customers</button></div></div><canvas id="monthChart" height="110"></canvas></div>
       <div class="card"><h2 class="mb-3 font-medium">Sales by dish</h2><canvas id="dishChart"></canvas></div>
     </section>
 
@@ -74,23 +75,27 @@ MONTHS.forEach((m, mi) => {
 const load = () => JSON.parse(localStorage.getItem(KEY) || "[]");
 const save = a => localStorage.setItem(KEY, JSON.stringify(a));
 
-let monthChart, dishChart;
+let monthChart, dishChart, mode = "all";
+document.addEventListener("click", e => { const b = e.target.closest(".modeBtn"); if (b){ mode = b.dataset.mode; render(); } });
 function render(){
   const real = load();
+  const showD = mode!=="real", showR = mode!=="dummy";
+  document.querySelectorAll(".modeBtn").forEach(b=>{ const on=b.dataset.mode===mode; b.className="modeBtn px-3 py-1 rounded text-sm border "+(on?"bg-[#f2ca50] text-black border-[#f2ca50] font-semibold":"border-[#262626] text-neutral-300 hover:text-[#f2ca50]"); });
   const dummyM = Array(12).fill(0), realM = Array(12).fill(0), dishT = {};
   Object.keys(MENU).forEach(d => dishT[d] = 0);
-  dummy.forEach(o => { const t = o.qty*MENU[o.dish]; dummyM[o.month]+=t; dishT[o.dish]+=t; });
-  real.forEach(c => { const d = new Date(c.date); if (d.getFullYear()===YEAR){ realM[d.getMonth()]+=c.total; } dishT[c.dish]=(dishT[c.dish]||0)+c.total; });
+  if (showD) dummy.forEach(o => { const t = o.qty*MENU[o.dish]; dummyM[o.month]+=t; dishT[o.dish]+=t; });
+  if (showR) real.forEach(c => { const d = new Date(c.date); if (d.getFullYear()===YEAR){ realM[d.getMonth()]+=c.total; } dishT[c.dish]=(dishT[c.dish]||0)+c.total; });
 
   const total = dummyM.reduce((a,b)=>a+b,0) + realM.reduce((a,b)=>a+b,0);
-  const best = MONTHS[dummyM.map((v,i)=>v+realM[i]).reduce((b,v,i,a)=>v>a[b]?i:b,0)];
+  const best = total ? MONTHS[dummyM.map((v,i)=>v+realM[i]).reduce((b,v,i,a)=>v>a[b]?i:b,0)] : "—";
   const kp = [["Total sales", inr(total)],["Best month", best],["Real customers", real.length],["Avg real bill", real.length? inr(real.reduce((a,c)=>a+c.total,0)/real.length):"—"]];
   document.getElementById("kpis").innerHTML = kp.map(([l,v])=>`<div class="card"><p class="text-xs text-neutral-500 uppercase tracking-wider">${l}</p><p class="text-2xl font-semibold gold mt-1">${v}</p></div>`).join("");
 
-  const mc = {labels: MONTHS, datasets:[
-    {label:"Dummy sales", data:dummyM, backgroundColor:"#f2ca5099"},
-    {label:"Real customers", data:realM, backgroundColor:"#4ade80"}]};
-  const opts = {scales:{x:{stacked:true,ticks:{color:"#999"}},y:{stacked:true,ticks:{color:"#999",callback:v=>inr(v)}}},plugins:{legend:{onClick:null,labels:{color:"#ccc"}}}};
+  const ds = [];
+  if (showD) ds.push({label:"Dummy sales", data:dummyM, backgroundColor:"#f2ca5099"});
+  if (showR) ds.push({label:"Real customers", data:realM, backgroundColor:"#4ade80"});
+  const mc = {labels: MONTHS, datasets: ds};
+  const opts = {scales:{x:{stacked:true,ticks:{color:"#999"}},y:{stacked:true,ticks:{color:"#999",callback:v=>inr(v)}}},plugins:{legend:{display:false}}};
   monthChart ? (monthChart.data=mc, monthChart.update()) : monthChart = new Chart(document.getElementById("monthChart"),{type:"bar",data:mc,options:opts});
   const dc = {labels:Object.keys(dishT), datasets:[{data:Object.values(dishT), backgroundColor:["#f2ca50","#e76f51","#2a9d8f","#4ea8de","#c77dff","#f4a261"]}]};
   dishChart ? (dishChart.data=dc, dishChart.update()) : dishChart = new Chart(document.getElementById("dishChart"),{type:"doughnut",data:dc,options:{plugins:{legend:{position:"bottom",labels:{color:"#ccc",boxWidth:12}}}}});
